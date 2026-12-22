@@ -25,6 +25,8 @@ export interface SharedUniforms {
   brushTint: number[];
   /** sun visibility for caustics, sea level offset */
   sea: number[];
+  /** mean sea level, next high-water mark, mark visibility, unused */
+  tide: number[];
 }
 
 const FUNCTIONS = `
@@ -45,6 +47,8 @@ const FRAGMENT = `
   vec4 g = TEX(shapeTex, guv);
   vec4 m = TEX(maskTex, guv);
   float h = P.y;
+  float hm = h - U.tide.x;
+  float hs = h - U.sea.y;
   vec3 N = normalize(vec3(g.z, sqrt(max(0.004, 1.0 - g.z * g.z - g.w * g.w)), g.w));
   float slope = 1.0 - N.y;
 
@@ -80,10 +84,10 @@ const FRAGMENT = `
   // --- layering
   float toScree = smoothstep(0.075, 0.15, slope + (nMid.r - 0.5) * 0.12 + (nFine.r - 0.5) * 0.08);
   float toRock = smoothstep(0.13, 0.22, slope + (nMid.g - 0.5) * 0.12 + (nFine.g - 0.5) * 0.1);
-  float toSand = smoothstep(0.62, 0.34, h + (nMid.r - 0.5) * 0.5 + (nFine.r - 0.5) * 0.16);
+  float toSand = smoothstep(0.62, 0.34, hm + (nMid.r - 0.5) * 0.5 + (nFine.r - 0.5) * 0.16);
   vec3 col = mix(grass, scree, toScree);
   col = mix(col, sand, toSand);
-  float rocky = toRock * smoothstep(-0.6, 0.35, h + toRock * 0.5);
+  float rocky = toRock * smoothstep(-0.6, 0.35, hm + toRock * 0.5);
   col = mix(col, rock, rocky);
   float snow = smoothstep(9.2, 10.4, h + (nMid.r - 0.5) * 3.0 + (nFine.r - 0.5)) * smoothstep(0.42, 0.24, slope + (nFine.g - 0.5) * 0.14);
   col = mix(col, HEX(#eef3f7), snow);
@@ -110,16 +114,16 @@ const FRAGMENT = `
   col = mix(col, mix(HEX(#9c8059), HEX(#c4a87a), nFine.r) * (0.8 + 0.35 * nFine.b), track * 0.92 * (1.0 - snow));
 
   // --- shoreline: damp sand darkens and turns glossy; the seabed fades to weed and silt
-  float wet = smoothstep(0.24, 0.06, h - U.sea.y + (nMid.r - 0.5) * 0.12);
+  float wet = smoothstep(0.24, 0.06, hs + (nMid.r - 0.5) * 0.12);
   col = col * mix(1.0, 0.56, wet);
-  twRough = mix(twRough, 0.34, wet * step(0.0, h));
-  float deep = smoothstep(-0.2, -3.4, h);
+  twRough = mix(twRough, 0.34, wet * step(0.0, hs));
+  float deep = smoothstep(-0.2, -3.4, hs);
   col = mix(col, HEX(#2b5a58), deep * 0.75);
-  col = mix(col, HEX(#2f4a2c), smoothstep(0.55, 0.68, nMid.g) * smoothstep(-0.25, -0.8, h) * 0.75);
+  col = mix(col, HEX(#2f4a2c), smoothstep(0.55, 0.68, nMid.g) * smoothstep(-0.25, -0.8, hm) * 0.75);
   vec2 cuv = P.xz * 0.17;
   float c1 = TEX(noiseTex, cuv + vec2(U.air.w * 0.013, U.air.w * 0.009)).b;
   float c2 = TEX(noiseTex, cuv * 1.31 - vec2(U.air.w * 0.011, U.air.w * 0.014)).b;
-  float caustic = pow(1.0 - max(c1, c2) * 0.75 - min(c1, c2) * 0.25, 5.0) * smoothstep(0.0, -0.3, h) * smoothstep(-3.0, -0.4, h);
+  float caustic = pow(1.0 - max(c1, c2) * 0.75 - min(c1, c2) * 0.25, 5.0) * smoothstep(0.0, -0.3, hs) * smoothstep(-3.0, -0.4, hs);
   col = col * (1.0 + caustic * 2.2 * U.sea.x);
 
   // --- relief detail
@@ -142,6 +146,11 @@ const FRAGMENT = `
   float contour = smoothstep(1.6, 0.4, abs(fract(ch - 0.5) - 0.5) / (fwidth(ch) + 0.0001)) * smoothstep(1.0, 0.7, bd);
   float dash = 0.6 + 0.4 * smoothstep(-0.2, 0.2, sin(ATAN2(P.z - U.brush.y, P.x - U.brush.x) * 24.0 + U.air.w * 2.0));
   twEmissive = U.brushTint.xyz * U.brush.w * (ring * dash * 1.5 + contour * (0.28 + 0.4 * U.brushTint.w) + inner * inner * (0.05 + 0.12 * U.brushTint.w));
+
+  // --- where the next flood will reach
+  float mark = smoothstep(2.0, 0.6, abs(h - U.tide.y + (nMid.r - 0.5) * 0.05) / (fwidth(h) + 0.0001)) * step(U.sea.y, h);
+  float beads = smoothstep(-0.25, 0.25, sin((P.x + P.z) * 5.0) + sin((P.x - P.z) * 5.0));
+  twEmissive = twEmissive + HEX(#9fe4ff) * mark * beads * U.tide.z;
 `;
 
 /** Chunked heightfield mesh. All chunks share vertex layout; index stride gives mesh LOD. */
@@ -158,7 +167,7 @@ export class Terrain {
     mat.maxSimultaneousLights = 1;
     new SurfacePlugin(mat, {
       name: 'terrain',
-      uniforms: { uvMap: ground.uvMap, air: shared.air, brush: shared.brush, brushTint: shared.brushTint, sea: shared.sea },
+      uniforms: { uvMap: ground.uvMap, air: shared.air, brush: shared.brush, brushTint: shared.brushTint, sea: shared.sea, tide: shared.tide },
       textures: { shapeTex: ground.shape, maskTex: ground.masks, noiseTex: noise, normTex: normal },
       functions: FUNCTIONS,
       fragment: FRAGMENT,

@@ -42,7 +42,7 @@ export class Effects {
     dust.startPositionFunction = (_m, p) => {
       const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * this.brush.r * 0.85;
       const x = this.brush.x + Math.cos(a) * r, z = this.brush.z + Math.sin(a) * r;
-      p.set(x, Math.max(0, this.world?.hf.heightAt(x, z) ?? 0) + 0.05, z);
+      p.set(x, Math.max(this.world?.hf.sea ?? 0, this.world?.hf.heightAt(x, z) ?? 0) + 0.05, z);
     };
     dust.startDirectionFunction = (_m, d) => { d.set((Math.random() - 0.5) * 0.9, 0.5 + Math.random() * 1.1, (Math.random() - 0.5) * 0.9); };
     dust.gravity = new Vector3(0, -0.9, 0);
@@ -69,7 +69,7 @@ export class Effects {
     this.smoke.textureMask.set(lit, lit, lit * 1.04, 1);
     this.dust.emitRate = active ? 40 + r * 26 : 0;
     if (!active) return;
-    const wet = world.hf.heightAt(x, z) < 0.1, k = 0.25 + 0.75 * light;
+    const wet = world.hf.heightAt(x, z) < world.hf.sea + 0.1, k = 0.25 + 0.75 * light;
     if (wet) this.setDustColour(0.86 * k, 0.95 * k, 0.97 * k);
     else if (mode === 'lower') this.setDustColour(0.55 * k, 0.45 * k, 0.35 * k);
     else this.setDustColour(0.76 * k, 0.67 * k, 0.51 * k);

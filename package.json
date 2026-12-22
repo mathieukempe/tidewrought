@@ -8,6 +8,7 @@
     "build": "tsc -p . && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p .",
+    "duel": "vitest run --config scripts/duel.config.ts",
     "build:single": "vite build --mode preview-bundle"
   },
   "license": "UNLICENSED",

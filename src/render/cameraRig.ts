@@ -72,7 +72,7 @@ export class CameraRig {
     n.x = damp(n.x, g.x, k, dt); n.z = damp(n.z, g.z, k, dt);
     n.alpha = damp(n.alpha, g.alpha, k, dt); n.beta = damp(n.beta, g.beta, k, dt);
     n.radius = damp(n.radius, g.radius, k, dt);
-    this.ground = damp(this.ground, Math.max(0, world.hf.heightAt(n.x, n.z)) * 0.75 + 0.4, 5, dt);
+    this.ground = damp(this.ground, Math.max(world.hf.sea, world.hf.heightAt(n.x, n.z)) * 0.75 + 0.4, 5, dt);
     const c = this.camera;
     // Lift the view rather than let a hillside swallow the camera.
     let beta = n.beta;
@@ -80,7 +80,7 @@ export class CameraRig {
       const s = Math.sin(beta) * n.radius;
       const x = n.x + Math.cos(n.alpha) * s, z = n.z + Math.sin(n.alpha) * s, y = this.ground + Math.cos(beta) * n.radius;
       const inside = Math.abs(x) < world.hf.half && Math.abs(z) < world.hf.half;
-      if (y > (inside ? Math.max(0, world.hf.heightAt(x, z)) : 0) + 1.6) break;
+      if (y > (inside ? Math.max(world.hf.sea, world.hf.heightAt(x, z)) : world.hf.sea) + 1.6) break;
       beta -= 0.05;
     }
     c.alpha = n.alpha; c.beta = beta; c.radius = n.radius;

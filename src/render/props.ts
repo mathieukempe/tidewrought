@@ -19,6 +19,11 @@ const SCALE = [0.95, 1.05, 1.08, 1.12];
 const ROOF_TINTS = ['#ffffff', '#ffd9b8', '#e8b8a4', '#e8cf9c', '#b9c4cc', '#d8a890'].map(hexLinear);
 const TUNICS = ['#c8553d', '#3f7c85', '#e0b04a', '#6a7f3f', '#8a5a83', '#dfe3da'].map(hexLinear);
 const MAX_TUFTS = 30000;
+const MAX_PEOPLE = 360;
+/** The Ashfolk roof in plum and slate; multipliers over red clay, blue slate and thatch. */
+const ASH_ROOF = [[0.42, 0.34, 0.75], [0.34, 1.0, 3.6], [0.34, 1.0, 3.6], [1.9, 0.65, 1.25]];
+/** In a contest clothing shows allegiance. */
+export const SIDE_CLOTH = ['#d8502c', '#7a4fc0'].map(hexLinear);
 
 /** Everything standing on the ground: forests, rocks, grass, dwellings, people, boats and gulls. */
 export class Props {
@@ -135,7 +140,7 @@ export class Props {
 
     const villager = createVillager(scene);
     villager.material = masonry;
-    this.people = new Instances(villager, 160, true);
+    this.people = new Instances(villager, MAX_PEOPLE, true);
     const boat = createBoat(scene);
     boat.material = masonry;
     this.boats = new Instances(boat, 8);
@@ -234,7 +239,7 @@ export class Props {
       if (size < 1) this.housesSettled = false;
       const c = SCALE[s.level], g = c * (0.7 + 0.3 * size), gy = c * size;
       for (const part of [h.body, h.roof, h.glass]) part.set(k, s.x, s.y, s.z, s.rot, g, gy, g);
-      const tint = s.level === 3 ? ROOF_TINTS[0] : ROOF_TINTS[Math.floor(s.tint * ROOF_TINTS.length)];
+      const tint = s.side ? ASH_ROOF[s.level] : s.level === 3 ? ROOF_TINTS[0] : ROOF_TINTS[Math.floor(s.tint * ROOF_TINTS.length)];
       h.roof.colour(k, tint[0], tint[1], tint[2]);
       if (s.level > 0 && size === 1) {
         const [cx, cy, cz] = [[0, 0, 0], [0.3, 1.2, -0.12], [0.46, 1.65, -0.22], [0.3, 1.4, -0.1]][s.level];
@@ -257,15 +262,28 @@ export class Props {
   /** Per-frame movers; none of these touch the cached shadow map. */
   updateActors(time: number): void {
     let n = 0;
-    const put = (x: number, y: number, z: number, heading: number, phase: number, tint: number, k: number) => {
-      const c = TUNICS[Math.floor(tint * TUNICS.length)];
+    const { contest, hf } = this.world;
+    const wear = (side: number, tint: number) => (contest ? SIDE_CLOTH[side] : TUNICS[Math.floor(tint * TUNICS.length)]);
+    const put = (x: number, y: number, z: number, heading: number, phase: number, cloth: number[], k: number) => {
+      if (n >= MAX_PEOPLE) return;
+      const c = cloth;
       this.people.set(n, x, y + Math.abs(Math.sin(phase)) * 0.016, z, heading, k);
       this.people.colour(n++, c[0], c[1], c[2]);
     };
-    for (const w of this.world.walkers) put(w.x, w.y, w.z, w.heading, w.phase, w.tint, 1.25);
-    for (const s of this.world.settlers) if (n < 160) put(s.x, s.y, s.z, s.heading, time * 9, 0.5, 1.5);
+    for (const w of this.world.walkers) put(w.x, w.y, w.z, w.heading, w.phase, wear(w.side, w.tint), 1.25);
+    for (const s of this.world.settlers) put(s.x, s.y, s.z, s.heading, time * 9, wear(s.side, 0.5), 1.5);
+    // A band marches as a loose column, one figure for every four people.
+    for (const b of contest?.bands ?? []) {
+      const count = Math.min(9, 1 + Math.ceil(b.size / 4)), c = Math.cos(b.heading), s = Math.sin(b.heading);
+      for (let i = 0; i < count; i++) {
+        const jitter = b.fighting ? Math.sin(time * 11 + i * 2.3 + b.id) * 0.12 : 0;
+        const side = ((i % 3) - 1) * 0.24 + jitter, back = -Math.floor(i / 3) * 0.28 + jitter;
+        const x = b.x + c * side + s * back, z = b.z - s * side + c * back;
+        put(x, Math.max(hf.sea - 0.08, hf.heightAt(x, z)), z, b.heading + jitter * 4, time * 11 + i * 1.7, wear(b.side, 0), 1.9);
+      }
+    }
     this.people.flush(n);
-    this.world.boats.forEach((b, i) => this.boats.setSpun(i, b.x, 0.03 + Math.sin(b.phase * 1.3) * 0.025, b.z, b.heading, Math.sin(b.phase * 1.1) * 0.07, 1.25));
+    this.world.boats.forEach((b, i) => this.boats.setSpun(i, b.x, hf.sea + 0.03 + Math.sin(b.phase * 1.3) * 0.025, b.z, b.heading, Math.sin(b.phase * 1.1) * 0.07, 1.25));
     this.boats.flush(this.world.boats.length);
     this.millAt.forEach((m, i) => this.mills.rotor.setSpun(i, m.x + Math.sin(m.rot) * 0.35, m.y + 1.134, m.z + Math.cos(m.rot) * 0.35, m.rot, time * 0.9 + i, 1.05));
     this.mills.rotor.flush(this.millAt.length);

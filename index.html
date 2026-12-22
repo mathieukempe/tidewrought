@@ -3,23 +3,32 @@
 <head>
 <meta charset="utf-8">
 <title>Tidewrought</title>
-<meta name="claude:search" content="Tidewrought is a browser god game about sculpting a miniature island: raise, lower and level the land with a brush while villages, farms and forests respond. A 3D diorama with animated sea, day and night lighting and an orbiting camera. A spiritual successor to classic 1989 god games and terrain sandboxes.">
+<meta name="claude:search" content="Tidewrought is a browser god game about sculpting a miniature island: raise, lower and level the land with a brush while villages, farms and forests respond, and contest it with a rival people as each tide climbs higher. A 3D diorama with animated sea, day and night lighting and an orbiting camera. A spiritual successor to classic 1989 god games and terrain sandboxes.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#17383e">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317383e'/%3E%3Cpath d='M5 21 13 8l4 6 2.500-3L27 21z' fill='%23f2eadb'/%3E%3Cpath d='M4 25c3-2 5-2 8 0s5 2 8 0 5-2 8 0' fill='none' stroke='%2362b8b3' stroke-width='2'/%3E%3C/svg%3E">
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="The island. Drag to sculpt the land."></canvas>
+<div id="marks" aria-hidden="true"></div>
 <header id="title">
   <h1>Tidewrought</h1>
-  <dl>
+  <dl class="free">
     <div><dt>followers</dt><dd id="followers">0</dd></div>
     <div><dt>dwellings</dt><dd id="dwellings">0</dd></div>
     <div><dt>dry land</dt><dd id="land">0</dd></div>
   </dl>
+  <div id="rivals" class="match">
+    <p><b id="mine">0</b> yours <span><b id="theirs">0</b> Ashfolk</span></p>
+    <div id="balance"><i></i></div>
+    <p id="tide"></p>
+  </div>
 </header>
+<p id="news" role="status" aria-live="polite"></p>
 <button id="menu" class="slab" type="button" aria-expanded="false" aria-controls="panel">Island and settings</button>
 <section id="panel" class="slab" aria-label="Island and settings" hidden>
+  <h2>Play</h2>
+  <div id="modes"><button id="toContest" type="button">New contest</button><button id="toFree" type="button">Shape freely</button></div>
   <h2>Island</h2>
   <form id="island">
     <input id="seed" type="number" min="1" max="999999" aria-label="Island number" value="1989">
@@ -42,6 +51,8 @@
     <dt class="desk">W A S D</dt><dd class="desk">Pan</dd>
     <dt class="desk">Q E, R F</dt><dd class="desk">Turn, tilt</dd>
     <dt class="desk">1 2 3, [ ]</dt><dd class="desk">Tool, brush size</dd>
+    <dt class="desk">4, 5 to 0</dt><dd class="desk">Banner, powers</dd>
+    <dt class="desk">P, Esc</dt><dd class="desk">Pause, cancel a power</dd>
     <dt>Two fingers</dt><dd>Pan, pinch and twist</dd>
   </dl>
   <p>Level ground feeds more people. Flatten the land around a dwelling and it can grow into a manor or a keep; sink it and it is lost.</p>
@@ -49,11 +60,28 @@
 <div id="dock" class="slab" role="toolbar" aria-label="Sculpting">
   <div id="tools"></div>
   <div class="dial"><label for="size">Brush</label><output id="sizeOut" for="size"></output><input id="size" type="range" step="0.1"></div>
-  <div class="day">
+  <div id="stores" class="match">
+    <div class="store"><span>Silt</span><b id="silt"></b><meter id="siltBar" min="0" max="900" aria-label="Silt"></meter></div>
+    <div class="store"><span>Faith</span><b id="faith"></b><meter id="faithBar" min="0" max="200" aria-label="Faith"></meter></div>
+  </div>
+  <button id="pause" class="match" type="button" aria-pressed="false">Pause</button>
+  <div class="day free">
     <div class="dial"><label for="hour">Time</label><output id="clock" for="hour"></output><input id="hour" type="range" min="0" max="23.99" step="0.05"></div>
     <button id="cycle" type="button" aria-pressed="false" title="Let the days pass">Pass time</button>
   </div>
+  <div id="powers" class="match" role="group" aria-label="Powers"></div>
 </div>
+<dialog id="card" class="slab" aria-labelledby="cardTitle">
+  <h2 id="cardTitle"></h2>
+  <p id="cardText"></p>
+  <ul id="rules">
+    <li><b>Earth is never free.</b> Digging fills your silt. Raising land spends it.</li>
+    <li><b>The land is your spellbook.</b> Shape a peak near your people and you can call thunder. Hollow it out and it can erupt.</li>
+    <li><b>The sea is the clock.</b> Every flood climbs higher than the last. Lift your homes above the glowing line.</li>
+    <li><b>Take the island.</b> Plant your banner by a rival dwelling and your people will march on it.</li>
+  </ul>
+  <div><button id="cardYes" type="button"></button><button id="cardNo" type="button"></button></div>
+</dialog>
 <div id="veil" role="status">
   <svg viewBox="0 0 120 80" aria-hidden="true"><path d="M14 56 46 14l15 23 10-12 35 31z" fill="#f2eadb"/><path d="M46 14 37 26l8 5 4-4 6 3z" fill="#fff"/><path d="m61 37 10-12 35 31H74z" fill="#d3c4a5"/>
   <path class="wave" d="M4 62c9-6 17-6 26 0s17 6 26 0 17-6 26 0 17 6 26 0" fill="none" stroke="#62b8b3" stroke-width="4" stroke-linecap="round"/><path class="wave" d="M14 73c9-6 17-6 26 0s17 6 26 0 17-6 26 0" fill="none" stroke="#3a8488" stroke-width="4" stroke-linecap="round"/></svg>

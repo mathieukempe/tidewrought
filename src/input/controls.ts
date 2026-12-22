@@ -1,6 +1,10 @@
 import { BRUSH_MAX, BRUSH_MIN, type BrushMode } from '../sim/brush';
+import { FORMS, type FormKind } from '../sim/landforms';
 import { clamp } from '../sim/noise';
 import type { BrushView, View } from '../render/view';
+
+/** Something to be placed with the next click instead of sculpting. */
+export type Aim = FormKind | 'banner';
 
 export interface ToolState { mode: BrushMode; radius: number }
 
@@ -11,6 +15,10 @@ export class Controls {
   onToolChange: () => void = () => {};
   onStrokeStart: (x: number, z: number) => void = () => {};
   onStrokeEnd: () => void = () => {};
+  onAim: (what: Aim, x: number, z: number) => void = () => {};
+  /** A hotkey asked for a power; the game decides whether it is available. */
+  onRequest: (what: Aim | 'pause') => void = () => {};
+  aim: { what: Aim; radius: number } | null = null;
 
   private pointers = new Map<number, { x: number; y: number }>();
   private drag: 'none' | 'sculpt' | 'orbit' | 'pan' | 'gesture' = 'none';
@@ -31,7 +39,8 @@ export class Controls {
     window.addEventListener('blur', () => { this.keys.clear(); this.shift = false; this.endStroke(); });
   }
 
-  setMode(m: BrushMode): void { this.tool.mode = m; this.onToolChange(); }
+  setAim(aim: { what: Aim; radius: number } | null): void { this.aim = aim; this.onToolChange(); }
+  setMode(m: BrushMode): void { this.tool.mode = m; this.aim = null; this.onToolChange(); }
   setRadius(r: number): void { this.tool.radius = clamp(r, BRUSH_MIN, BRUSH_MAX); this.onToolChange(); }
 
   /** Shift temporarily swaps raise and lower. */
@@ -63,6 +72,13 @@ export class Controls {
     else if (e.button === 0) {
       this.drag = 'sculpt';
       this.trackBrush();
+      if (this.aim) {
+        const { what } = this.aim;
+        this.drag = 'none';
+        this.setAim(null);
+        if (this.brush.visible) this.onAim(what, this.brush.x, this.brush.z);
+        return;
+      }
       if (this.brush.visible) {
         this.brush.active = true;
         this.onStrokeStart(this.brush.x, this.brush.z);
@@ -120,6 +136,10 @@ export class Controls {
     if (e.code === 'Digit1') this.setMode('raise');
     else if (e.code === 'Digit2') this.setMode('lower');
     else if (e.code === 'Digit3') this.setMode('level');
+    else if (e.code === 'Digit4') this.onRequest('banner');
+    else if (/^Digit[5-9]$|^Digit0$/.test(e.code)) this.onRequest(FORMS[(+e.code.slice(5) + 5) % 10]);
+    else if (e.code === 'KeyP') this.onRequest('pause');
+    else if (e.code === 'Escape') this.setAim(null);
     else if (e.code === 'BracketLeft') this.setRadius(this.tool.radius - 0.5);
     else if (e.code === 'BracketRight') this.setRadius(this.tool.radius + 0.5);
     else if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
@@ -140,7 +160,7 @@ export class Controls {
     const z = has('Equal', 'NumpadAdd') - has('Minus', 'NumpadSubtract');
     if (z) rig.zoom(Math.exp(-z * dt * 1.4));
     this.trackBrush();
-    this.brush.radius = this.tool.radius;
+    this.brush.radius = this.aim?.radius ?? this.tool.radius;
     this.brush.mode = this.effectiveMode;
   }
 }

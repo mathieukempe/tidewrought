@@ -50,10 +50,11 @@ export class GroundData {
     this.shape.update(d);
   }
 
-  /** Upload happens with the updateShape call that always follows. */
-  updateShore(world: World): void {
+  /** Without a following updateShape, pass `upload`. */
+  updateShore(world: World, upload = false): void {
     const s = world.hf.shore, d = this.shapeData;
     for (let i = 0; i < s.length; i++) d[i * 4 + 1] = half(s[i]);
+    if (upload) this.shape.update(d);
   }
 
   updateMasks(world: World, r: Rect, aoOnly: boolean): void {

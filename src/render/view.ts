@@ -10,18 +10,20 @@ import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPi
 import { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { ColorCurves } from '@babylonjs/core/Materials/colorCurves';
-import { Matrix } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 import { Scene } from '@babylonjs/core/scene';
 import type { BrushMode } from '../sim/brush';
 import { clamp, lerp } from '../sim/noise';
+import type { ContestEvent } from '../sim/contest';
 import type { World } from '../sim/world';
 import { Atmosphere } from './atmosphere';
 import { CameraRig } from './cameraRig';
 import { Effects } from './effects';
 import { GroundData } from './groundData';
 import { Props } from './props';
+import { Spectacle } from './spectacle';
 import { QUALITY, type Quality, type QualityName } from './quality';
 import { hexLinear } from './shaderDialect';
 import { Terrain, type SharedUniforms } from './terrain';
@@ -29,9 +31,11 @@ import { createNoiseTexture, createNormalTexture, createPuffTexture } from './te
 import { createTiltShift } from './tiltShift';
 import { Water } from './water';
 
-export interface BrushView { x: number; z: number; radius: number; visible: boolean; active: boolean; mode: BrushMode }
+/** `tone` replaces the tool colour while aiming a power or pointing where shaping is not allowed. */
+export interface BrushView { x: number; z: number; radius: number; visible: boolean; active: boolean; mode: BrushMode; tone?: 'aim' | 'denied' | null }
 
 const TINT: Record<BrushMode, number[]> = { raise: hexLinear('#ffe2a0'), lower: hexLinear('#8fd8ff'), level: hexLinear('#d6ffb0') };
+const TONE = { aim: hexLinear('#ffd84a'), denied: hexLinear('#ff5a3c') };
 
 /** Owns every Babylon object. Reads the World, never writes to it. */
 export class View {
@@ -43,12 +47,13 @@ export class View {
   private water: Water;
   private props!: Props;
   private effects: Effects;
+  private spectacle: Spectacle;
   private shadows!: ShadowGenerator;
   private pipeline!: DefaultRenderingPipeline;
   private tilt: PostProcess | null = null;
   private ssao: SSAO2RenderingPipeline | null = null;
   private quality: Quality = QUALITY.high;
-  private shared: SharedUniforms = { air: [0, 0, 1, 0], brush: [0, 0, 3, 0], brushTint: [1, 1, 1, 0], sea: [1, 0] };
+  private shared: SharedUniforms = { air: [0, 0, 1, 0], brush: [0, 0, 3, 0], brushTint: [1, 1, 1, 0], sea: [1, 0], tide: [0, 0.3, 0, 0] };
   private eye = [0, 0, 0];
   private noise;
   private time = 0;
@@ -68,7 +73,9 @@ export class View {
     this.ground = new GroundData(scene);
     this.terrain = new Terrain(scene, this.ground, this.noise, normal, this.shared);
     this.water = new Water(scene, this.ground, this.noise, normal, this.shared, this.eye);
-    this.effects = new Effects(scene, createPuffTexture(scene));
+    const puff = createPuffTexture(scene);
+    this.effects = new Effects(scene, puff);
+    this.spectacle = new Spectacle(scene, puff);
     this.setupImage();
     this.setWorld(world);
   }
@@ -83,6 +90,7 @@ export class View {
     this.props = new Props(this.scene, world, this.noise, this.shared);
     this.props.setQuality(this.quality);
     this.effects.chimneys = this.props.chimneys;
+    this.spectacle.reset();
     this.buildShadows();
     world.consumeChanges();
   }
@@ -187,7 +195,7 @@ export class View {
       this.ground.updateShape(world, c.terrain);
       this.props.onTerrain(c.terrain);
       this.shadowDirty = true;
-    }
+    } else if (c.shore) this.ground.updateShore(world, true);
     if (c.masks) { this.ground.updateMasks(world, c.masks, false); this.props.onTerrain(c.masks); }
     if (c.props) { this.props.onRocks(); this.shadowDirty = true; }
     if (c.trees.size) this.props.onTrees(c.trees);
@@ -203,22 +211,28 @@ export class View {
     this.props.glow[1] = this.time;
 
     const swell = Math.sin(this.time * 0.7) * 0.022 + Math.sin(this.time * 0.43) * 0.014;
-    this.water.mesh.position.y = swell;
+    this.water.mesh.position.y = world.hf.sea + swell;
     shared.air[0] = this.time * 0.0018;
     shared.air[1] = this.time * 0.0011;
     shared.air[2] = 1 - night * 0.5;
     shared.air[3] = this.time;
     shared.sea[0] = this.atmosphere.strength;
-    shared.sea[1] = swell;
+    shared.sea[1] = world.hf.sea + swell;
+    shared.tide[0] = world.mean;
+    shared.tide[1] = world.high;
+    const tide = world.contest?.tide;
+    // The mark brightens as the flood approaches.
+    shared.tide[2] = tide?.rising ? lerp(1.1, 0.3, clamp((tide.toHigh - 6) / 34, 0, 1)) * lerp(1, 0.4, night) : 0;
 
     this.brushFade += ((brush.visible ? 1 : 0) - this.brushFade) * Math.min(1, dt * 12);
     this.brushHeat += ((brush.active ? 1 : 0) - this.brushHeat) * Math.min(1, dt * 10);
     const pulse = 1 + this.brushHeat * 0.02 * Math.sin(this.time * 16);
     shared.brush[0] = brush.x; shared.brush[1] = brush.z; shared.brush[2] = brush.radius * pulse;
     shared.brush[3] = this.brushFade * lerp(0.85, 0.45, night);
-    const t = TINT[brush.mode];
+    const t = brush.tone ? TONE[brush.tone] : TINT[brush.mode];
     shared.brushTint[0] = t[0]; shared.brushTint[1] = t[1]; shared.brushTint[2] = t[2]; shared.brushTint[3] = this.brushHeat;
-    this.effects.update(world, brush.active && brush.visible, brush.mode, brush.x, brush.z, brush.radius, this.atmosphere.strength);
+    this.spectacle.update(world, this.time, dt, night);
+    this.effects.update(world, brush.active && brush.visible && !brush.tone, brush.mode, brush.x, brush.z, brush.radius, this.atmosphere.strength);
 
     this.rig.update(dt, world);
     const p = this.rig.camera.position;
@@ -233,6 +247,19 @@ export class View {
 
   private castersReady(): boolean {
     return [...this.terrain.chunks, ...this.props.casters].every((m) => !m.isVisible || m.subMeshes.every((s) => this.shadows.isReady(s, m.hasThinInstances, false)));
+  }
+
+  /** Show what just happened in the contest. */
+  onEvents(events: ContestEvent[]): void {
+    for (const e of events) this.spectacle.event(this.world, e);
+  }
+
+  /** Canvas position of a point in the world, or null when it is behind the camera. */
+  project(x: number, y: number, z: number): { x: number; y: number } | null {
+    const p = Vector3.TransformCoordinates(new Vector3(x, y, z), this.scene.getTransformMatrix());
+    if (p.z < 0 || p.z > 1) return null;
+    const c = this.engine.getRenderingCanvas()!;
+    return { x: (p.x * 0.5 + 0.5) * c.clientWidth, y: (0.5 - p.y * 0.5) * c.clientHeight };
   }
 
   ready(): Promise<void> { return this.scene.whenReadyAsync(); }

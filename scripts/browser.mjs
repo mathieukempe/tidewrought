@@ -27,7 +27,7 @@ export async function open(engine, query, viewport) {
     if (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|empty array|Automatic fallback/.test(t))) problems.push(t.slice(0, 1200));
   });
   page.on('pageerror', (e) => problems.push(e.message));
-  await page.goto(`${server.resolvedUrls.local[0]}?engine=${engine}&still&${query}`);
+  await page.goto(`${server.resolvedUrls.local[0]}?engine=${engine}&still${/mode=/.test(query) ? '' : '&mode=free'}&${query}`);
   await page.waitForFunction(() => window.tidewrought?.frames > 2 || document.querySelector('#veil.failed'), null, { timeout: 90_000 });
   const frames = async (n) => {
     const f = await page.evaluate(() => window.tidewrought.frames);

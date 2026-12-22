@@ -22,7 +22,7 @@ const AO_X = new Int32Array(24), AO_Z = new Int32Array(24), AO_D = new Float32Ar
 });
 
 /**
- * Square heightfield centred on the origin. Sea level is y = 0.
+ * Square heightfield centred on the origin. The sea surface is at y = `sea`, 0 unless there is a tide.
  * Also owns the signed shore distance (positive over water) and baked ambient occlusion.
  */
 export class Heightfield {
@@ -33,6 +33,7 @@ export class Heightfield {
   readonly h: Float32Array;
   readonly shore: Float32Array;
   readonly ao: Float32Array;
+  sea = 0;
 
   constructor(n: number, size: number) {
     this.n = n;
@@ -95,16 +96,16 @@ export class Heightfield {
    * sub-cell distance so the foam line stays smooth; the rest is a two-pass chamfer sweep.
    */
   updateShore(): void {
-    const { n, h, shore: d, cell } = this;
+    const { n, h, shore: d, cell, sea } = this;
     const diag = Math.SQRT2;
     d.fill(1e6);
     // Seed both cells of every edge that crosses the waterline.
     for (let z = 0; z < n; z++) {
       for (let x = 0; x < n; x++) {
-        const i = z * n + x, a = h[i];
+        const i = z * n + x, a = h[i] - sea;
         for (let k = 0; k < 2; k++) {
           if (k ? z === n - 1 : x === n - 1) continue;
-          const j = k ? i + n : i + 1, b = h[j];
+          const j = k ? i + n : i + 1, b = h[j] - sea;
           if (a > 0 === b > 0) continue;
           const t = Math.abs(a) / (Math.abs(a) + Math.abs(b) + 1e-6);
           if (t < d[i]) d[i] = t;
@@ -138,7 +139,7 @@ export class Heightfield {
         d[i] = v;
       }
     }
-    for (let i = 0; i < d.length; i++) d[i] = Math.min(d[i] * cell, 60) * (h[i] > 0 ? -1 : 1);
+    for (let i = 0; i < d.length; i++) d[i] = Math.min(d[i] * cell, 60) * (h[i] > sea ? -1 : 1);
   }
 
   /** Cheap horizon-based occlusion so valleys and cliff feet sit darker than ridges. */
@@ -169,7 +170,7 @@ export class Heightfield {
     let t = oy > top && dy < 0 ? (top - oy) / dy : 0;
     let prev = t;
     const surf = (x: number, z: number) =>
-      Math.abs(x) > this.half || Math.abs(z) > this.half ? 0 : Math.max(0, this.heightAt(x, z));
+      Math.abs(x) > this.half || Math.abs(z) > this.half ? this.sea : Math.max(this.sea, this.heightAt(x, z));
     while (t < max) {
       const y = oy + dy * t;
       const gap = y - surf(ox + dx * t, oz + dz * t);

@@ -53,7 +53,7 @@ export function findPath(hf: Heightfield, a: [number, number], b: [number, numbe
       const nx = x + dx, nz = z + dz;
       if (nx < 0 || nz < 0 || nx >= NAV || nz >= NAV) continue;
       const k = nz * NAV + nx, y2 = hf.heightAt(toWorld(nx), toWorld(nz));
-      if (y2 < 0.12) continue;
+      if (y2 < hf.sea + 0.12) continue;
       const len = Math.hypot(dx, dz) * cs, slope = Math.abs(y2 - y) / len;
       if (slope > 1.3) continue;
       const g = cost[c] + len * (1 + slope * slope * 14);
