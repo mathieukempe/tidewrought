@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<title>Tidewrought</title>
+<meta name="claude:search" content="Tidewrought is a browser god game about sculpting a miniature island: raise, lower and level the land with a brush while villages, farms and forests respond. A 3D diorama with animated sea, day and night lighting and an orbiting camera. A spiritual successor to classic 1989 god games and terrain sandboxes.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17383e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317383e'/%3E%3Cpath d='M5 21 13 8l4 6 2.500-3L27 21z' fill='%23f2eadb'/%3E%3Cpath d='M4 25c3-2 5-2 8 0s5 2 8 0 5-2 8 0' fill='none' stroke='%2362b8b3' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="The island. Drag to sculpt the land."></canvas>
+<header id="title">
+  <h1>Tidewrought</h1>
+  <dl>
+    <div><dt>followers</dt><dd id="followers">0</dd></div>
+    <div><dt>dwellings</dt><dd id="dwellings">0</dd></div>
+    <div><dt>dry land</dt><dd id="land">0</dd></div>
+  </dl>
+</header>
+<button id="menu" class="slab" type="button" aria-expanded="false" aria-controls="panel">Island and settings</button>
+<section id="panel" class="slab" aria-label="Island and settings" hidden>
+  <h2>Island</h2>
+  <form id="island">
+    <input id="seed" type="number" min="1" max="999999" aria-label="Island number" value="1989">
+    <button type="submit">Raise</button>
+    <button id="shuffle" type="button">Random</button>
+  </form>
+  <h2>Picture quality</h2>
+  <select id="quality" aria-label="Picture quality">
+    <option value="auto">Automatic</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option>
+  </select>
+  <p id="qualityNow"></p>
+  <p id="perf"></p>
+  <h2>Controls</h2>
+  <dl id="keys">
+    <dt>Drag</dt><dd>Sculpt with the chosen tool</dd>
+    <dt class="desk">Shift + drag</dt><dd class="desk">Swap raise and lower</dd>
+    <dt class="desk">Right-drag, Alt + drag</dt><dd class="desk">Orbit</dd>
+    <dt class="desk">Middle-drag, Space + drag</dt><dd class="desk">Pan</dd>
+    <dt class="desk">Wheel</dt><dd class="desk">Zoom to the cursor</dd>
+    <dt class="desk">W A S D</dt><dd class="desk">Pan</dd>
+    <dt class="desk">Q E, R F</dt><dd class="desk">Turn, tilt</dd>
+    <dt class="desk">1 2 3, [ ]</dt><dd class="desk">Tool, brush size</dd>
+    <dt>Two fingers</dt><dd>Pan, pinch and twist</dd>
+  </dl>
+  <p>Level ground feeds more people. Flatten the land around a dwelling and it can grow into a manor or a keep; sink it and it is lost.</p>
+</section>
+<div id="dock" class="slab" role="toolbar" aria-label="Sculpting">
+  <div id="tools"></div>
+  <div class="dial"><label for="size">Brush</label><output id="sizeOut" for="size"></output><input id="size" type="range" step="0.1"></div>
+  <div class="day">
+    <div class="dial"><label for="hour">Time</label><output id="clock" for="hour"></output><input id="hour" type="range" min="0" max="23.99" step="0.05"></div>
+    <button id="cycle" type="button" aria-pressed="false" title="Let the days pass">Pass time</button>
+  </div>
+</div>
+<div id="veil" role="status">
+  <svg viewBox="0 0 120 80" aria-hidden="true"><path d="M14 56 46 14l15 23 10-12 35 31z" fill="#f2eadb"/><path d="M46 14 37 26l8 5 4-4 6 3z" fill="#fff"/><path d="m61 37 10-12 35 31H74z" fill="#d3c4a5"/>
+  <path class="wave" d="M4 62c9-6 17-6 26 0s17 6 26 0 17-6 26 0 17 6 26 0" fill="none" stroke="#62b8b3" stroke-width="4" stroke-linecap="round"/><path class="wave" d="M14 73c9-6 17-6 26 0s17 6 26 0 17-6 26 0" fill="none" stroke="#3a8488" stroke-width="4" stroke-linecap="round"/></svg>
+  <strong>Tidewrought</strong>
+  <p id="status">Waking the sea</p>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

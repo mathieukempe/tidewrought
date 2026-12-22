@@ -1,0 +1,27 @@
+{
+  "name": "tidewrought",
+  "version": "0.1.0",
+  "description": "A miniature god game: sculpt an island and watch its people respond",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite",
+    "build": "tsc -p . && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p .",
+    "build:single": "vite build --mode preview-bundle"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@babylonjs/core": "^9.40.0",
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/marcellus": "^5.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module"
+}
