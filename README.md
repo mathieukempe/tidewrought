@@ -37,6 +37,10 @@ npm run dev
 
 Then open the address it prints. `npm run build` writes a production build to `dist/`, and `npm run preview` serves it.
 
+## Deploy it
+
+`.github/workflows/pages.yml` tests, builds and deploys the default branch to GitHub Pages on every push. To turn it on, set **Settings > Pages > Source** to **GitHub Actions**, then run the workflow once from the **Actions** tab. A private repository needs a paid GitHub plan for Pages, and the site is public either way.
+
 ## Controls
 
 | Action | Mouse and keyboard | Touch |
